@@ -1,0 +1,87 @@
+### Extensão "REST Client" do VS Code (humao.rest-client). Clique em "Send Request".
+@base = http://localhost:3333/api
+@token = COLE_AQUI_O_TOKEN_DO_LOGIN
+@alunoId = COLE_AQUI_UM_ID_DE_ALUNO
+@ocorrenciaId = COLE_AQUI_UM_ID_DE_OCORRENCIA
+
+### R01 - health
+GET {{base}}/health
+
+### R02 - login (copie o "token" da resposta para a variável @token)
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "matricula": "2026000001", "senha": "senha123", "manterConectado": true }
+
+### R03 - usuário logado
+GET {{base}}/auth/me
+Authorization: Bearer {{token}}
+
+### Esqueci minha senha (o e-mail aparece no console da API e em storage/emails)
+POST {{base}}/auth/esqueci-senha
+Content-Type: application/json
+
+{ "matricula": "2026010101" }
+
+### R11 - turmas
+GET {{base}}/turmas
+Authorization: Bearer {{token}}
+
+### R12 - alunos (busca por nome/matrícula)
+GET {{base}}/alunos?q=eduardo
+Authorization: Bearer {{token}}
+
+### R04 - registrar ocorrência
+POST {{base}}/ocorrencias
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "alunoId": "{{alunoId}}", "tipo": "uso_indevido_celular", "gravidade": "leve", "descricao": "Utilizou o celular durante a aula.", "data": "2026-11-20" }
+
+### R05 - listar
+GET {{base}}/ocorrencias?situacao=ativas&gravidade=grave&page=1&pageSize=10
+Authorization: Bearer {{token}}
+
+### R06 - detalhe
+GET {{base}}/ocorrencias/{{ocorrenciaId}}
+Authorization: Bearer {{token}}
+
+### R07 - arquivar
+POST {{base}}/ocorrencias/{{ocorrenciaId}}/arquivamento
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "motivo": "Registro lançado no aluno errado." }
+
+### R08 - editar (deve retornar 405)
+PATCH {{base}}/ocorrencias/{{ocorrenciaId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "descricao": "tentando alterar" }
+
+### R09 - histórico do aluno
+GET {{base}}/alunos/{{alunoId}}/ocorrencias
+Authorization: Bearer {{token}}
+
+### Exportar lista de alunos (CSV)
+GET {{base}}/alunos/exportar
+Authorization: Bearer {{token}}
+
+### R22 - painel: KPIs e por tipo
+GET {{base}}/painel/resumo?periodoDias=30
+Authorization: Bearer {{token}}
+
+### R20 - painel: turmas
+GET {{base}}/painel/turmas?periodoDias=30
+Authorization: Bearer {{token}}
+
+### R21 - painel: alunos em atenção
+GET {{base}}/painel/alunos-em-atencao?periodoDias=30
+Authorization: Bearer {{token}}
+
+### Chat: abrir conversa com a secretaria (sem login)
+POST {{base}}/secretaria/conversas
+Content-Type: application/json
+
+{ "nome": "Maria Visitante", "matricula": "", "mensagem": "Preciso do meu primeiro acesso." }
