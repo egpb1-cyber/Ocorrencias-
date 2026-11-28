@@ -88,7 +88,7 @@ export default function PainelPage() {
         </div>
       </div>
 
-      <FiltrarTurmasModal aberto={filtro} onFechar={() => setFiltro(false)} onAplicar={(ids) => { setFiltro(false); navegar(`/cadastros?turmas=${ids.join(',')}`); }} />
+      <FiltrarTurmasModal aberto={filtro} somenteAtivas onFechar={() => setFiltro(false)} onAplicar={(ids) => { setFiltro(false); navegar(`/cadastros?turmas=${ids.join(',')}`); }} />
       <ExportarRelatorioModal aberto={relatorio} onFechar={() => setRelatorio(false)} onEnviado={() => { setRelatorio(false); setEnviado(true); }} />
       <Dialog aberto={enviado} titulo="Informação" onFechar={() => setEnviado(false)} larguraCls="max-w-sm">
         <div className="flex flex-col items-center gap-3 text-center">

@@ -75,7 +75,7 @@ npm run setup                            # cria tabelas, triggers e dados
 - Painel lateral do aluno: **Registrar ocorrência** e **Ver ficha completa** (todas as ocorrências, ativas e arquivadas).
 - **Novo aluno** (coordenador): cadastra na turma (senha inicial = matrícula). Se a matrícula já existe — aluno que mudou de turma — o sistema oferece **transferir**; também há *Transferir de turma* no menu ⋮.
 - **Exportar lista**: baixa a lista da turma em CSV (abre direto no Excel).
-- Aba **Turmas e vínculos** (coordenador): criar turmas e vincular professores.
+- Aba **Turmas e vínculos** (coordenador): criar turmas com ano letivo e status (ativa/inativa) e vincular professores. O painel e seu filtro de turmas exibem apenas as ativas.
 
 ## Regras de negócio (garantidas no servidor, não só na tela)
 

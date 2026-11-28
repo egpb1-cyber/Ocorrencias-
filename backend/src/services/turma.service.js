@@ -13,13 +13,19 @@ async function listar(usuario) {
     order: [['ano', 'ASC'], ['nome', 'ASC']],
     raw: true,
   });
-  return turmas.map((t) => ({ id: t.id, nome: t.nome, ano: t.ano, turno: t.turno, totalAlunos: Number(t.totalAlunos) }));
+  return turmas.map((t) => ({
+    id: t.id, nome: t.nome, ano: t.ano, anoLetivo: t.anoLetivo, status: t.status,
+    turno: t.turno, totalAlunos: Number(t.totalAlunos),
+  }));
 }
 
-async function criar({ nome, ano, turno }) {
+async function criar({ nome, ano, anoLetivo, status, turno }) {
   if (await Turma.findOne({ where: { nome } })) throw new ErroApp(409, 'CONFLITO', 'Já existe uma turma com este nome.');
-  const t = await Turma.create({ nome, ano, turno });
-  return { id: t.id, nome: t.nome, ano: t.ano, turno: t.turno, totalAlunos: 0 };
+  const t = await Turma.create({ nome, ano, anoLetivo, status, turno });
+  return {
+    id: t.id, nome: t.nome, ano: t.ano, anoLetivo: t.anoLetivo, status: t.status,
+    turno: t.turno, totalAlunos: 0,
+  };
 }
 
 async function listarProfessoresDaTurma(turmaId) {

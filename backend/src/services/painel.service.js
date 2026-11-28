@@ -58,7 +58,10 @@ async function resumo(usuario, { periodoDias, turmaId }) {
 /** R20 — cartões de turma (ativas no período, por gravidade e por tipo, variação vs. período anterior). */
 async function turmasEmAtencao(usuario, { periodoDias }) {
   const turmasIds = await escopoTurmas(usuario);
-  const turmas = await Turma.findAll({ where: turmasIds === null ? {} : { id: turmasIds }, attributes: ['id', 'nome', 'ano', 'turno'] });
+  const turmas = await Turma.findAll({
+    where: turmasIds === null ? { status: 'ativo' } : { id: turmasIds, status: 'ativo' },
+    attributes: ['id', 'nome', 'ano', 'anoLetivo', 'status', 'turno'],
+  });
   const atual = await buscar(turmasIds, diasAtrasISO(periodoDias), { arquivada: false });
   const anterior = (await buscar(turmasIds, diasAtrasISO(periodoDias * 2), { arquivada: false }))
     .filter((o) => o.dataOcorrencia < diasAtrasISO(periodoDias));
@@ -68,7 +71,7 @@ async function turmasEmAtencao(usuario, { periodoDias }) {
     const ant = anterior.filter((o) => o.turmaId === t.id).length;
     const g = contar(a, 'gravidade');
     return {
-      turmaId: t.id, nome: t.nome, ano: t.ano, turno: t.turno,
+      turmaId: t.id, nome: t.nome, ano: t.ano, anoLetivo: t.anoLetivo, status: t.status, turno: t.turno,
       totalAtivas: a.length,
       porGravidade: { leve: g.leve || 0, media: g.media || 0, grave: g.grave || 0 },
       porTipo: contar(a, 'tipo'),

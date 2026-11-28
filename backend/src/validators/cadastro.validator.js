@@ -7,6 +7,8 @@ module.exports = {
   esquemaTurma: Joi.object({
     nome: Joi.string().trim().min(1).max(30).required(),
     ano: Joi.number().integer().min(1).max(12).required(),
+    anoLetivo: Joi.number().integer().min(1).max(9999).default(new Date().getFullYear()),
+    status: Joi.string().valid('ativo', 'inativo').default('ativo'),
     turno: Joi.string().valid(...TURNOS).default('manha'),
   }),
   esquemaAluno: Joi.object({

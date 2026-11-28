@@ -33,35 +33,35 @@
 
 ### FASE 1 — BACKEND (API Node.js + Express + PostgreSQL + Sequelize)
 
-- [ ] **1.1** Projeto Express + **rotas do núcleo testáveis** (respostas simuladas) + `api.http` — _P/M_ — **PRIMEIRA TAREFA**
+- [x] **1.1** Projeto Express + **rotas do núcleo testáveis** (respostas simuladas) + `api.http` — _P/M_ — **PRIMEIRA TAREFA**
 - [ ] **1.2** PostgreSQL + Sequelize: conexão, modelos, migrations, trigger e seeds — _M_
-- [ ] **1.3** Autenticação real e middlewares (R02, R03) — _M_
-- [ ] **1.4** **Registrar ocorrência** de verdade (R04) — _M_
-- [ ] **1.5** Listar e detalhar ocorrências com filtros e paginação (R05, R06) — _M_
-- [ ] **1.6** Arquivar ocorrência e bloquear edição/exclusão (R07, R08) — _M_
-- [ ] **1.7** Histórico do aluno, visão do aluno e leituras de apoio (R09, R10, R11, R12, R13) — _M_
-- [ ] **1.8** Cadastros: turmas, alunos, vínculos e transferência (R14 a R19) — _M_
-- [ ] **1.9** Testes automatizados do backend (Jest + Supertest) — _M/G_
+- [x] **1.3** Autenticação real e middlewares (R02, R03) — _M_
+- [x] **1.4** **Registrar ocorrência** de verdade (R04) — _M_
+- [x] **1.5** Listar e detalhar ocorrências com filtros e paginação (R05, R06) — _M_
+- [x] **1.6** Arquivar ocorrência e bloquear edição/exclusão (R07, R08) — _M_
+- [x] **1.7** Histórico do aluno, visão do aluno e leituras de apoio (R09, R10, R11, R12, R13) — _M_
+- [x] **1.8** Cadastros: turmas, alunos, vínculos e transferência (R14 a R19) — _M_
+- [x] **1.9** Testes automatizados do backend (Jest + Supertest) — _M/G_
 - [ ] **1.10** **Checkpoint do backend** — _P_ — libera o frontend
 
 ### FASE 2 — FRONTEND (React)
 
-- [ ] **2.1** Projeto React + Vite + Tailwind + Router + cliente HTTP — _P_
-- [ ] **2.2** Componentes base (`ui`) — _M_
-- [ ] **2.3** `AuthContext`, `ProtectedRoute` e **LoginPage** — _M_
-- [ ] **2.4** Layout: `AppHeader`, abas por perfil e mapa de rotas — _P/M_
-- [ ] **2.5** **OcorrenciasPage**: lista, abas de situação, filtros e paginação — _M/G_
-- [ ] **2.6** **RegistrarOcorrenciaDrawer** (registrar pela interface) — _M/G_
-- [ ] **2.7** Arquivar ocorrência e ver detalhes — _M_
-- [ ] **2.8** **AlunosPage** (painel lateral) e **FichaAlunoPage** — _M/G_
-- [ ] **2.9** **CadastrosPage**: turmas, alunos, vínculos e transferência — _M_
-- [ ] **2.10** **MeuHistoricoPage** (perfil aluno) — _P_
+- [x] **2.1** Projeto React + Vite + Tailwind + Router + cliente HTTP — _P_
+- [x] **2.2** Componentes base (`ui`) — _M_
+- [x] **2.3** `AuthContext`, `ProtectedRoute` e **LoginPage** — _M_
+- [x] **2.4** Layout: `AppHeader`, abas por perfil e mapa de rotas — _P/M_
+- [x] **2.5** **OcorrenciasPage**: lista, abas de situação, filtros e paginação — _M/G_
+- [x] **2.6** **RegistrarOcorrenciaDrawer** (registrar pela interface) — _M/G_
+- [x] **2.7** Arquivar ocorrência e ver detalhes — _M_
+- [x] **2.8** **AlunosPage** (painel lateral) e **FichaAlunoPage** — _M/G_
+- [x] **2.9** **CadastrosPage**: turmas, alunos, vínculos e transferência — _M_
+- [x] **2.10** **MeuHistoricoPage** (perfil aluno) — _P_
 - [ ] **2.11** Testes do frontend, roteiro ponta a ponta e ajustes — _M_
 
 ### FASE 3 — COMPLEMENTAR (somente após a Tarefa 2.11)
 
-- [ ] **3.1** Backend do painel simples (R20, R21) — _M_
-- [ ] **3.2** Frontend: **PainelPage** — _M_
+- [x] **3.1** Backend do painel simples (R20, R21) — _M_
+- [x] **3.2** Frontend: **PainelPage** — _M_
 
 ### FASE 4 — FECHAMENTO
 
@@ -221,9 +221,9 @@ module.exports = router;
 
 **Pronto quando**
 
-- [ ] `npm run dev` sobe a API na porta 3333 e `GET /api/health` responde `200`.
-- [ ] R01 a R10 respondem com o formato do Design e os códigos HTTP corretos.
-- [ ] `PATCH` e `DELETE` em `/api/ocorrencias/:id` retornam `405` com a mensagem do Design.
+- [x] `npm run dev` sobe a API na porta 3333 e `GET /api/health` responde `200`.
+- [x] R01 a R10 respondem com o formato do Design e os códigos HTTP corretos.
+- [x] `PATCH` e `DELETE` em `/api/ocorrencias/:id` retornam `405` com a mensagem do Design.
 - [ ] `backend/api.http` existe e cada requisição foi executada com sucesso.
 
 ---
@@ -303,10 +303,10 @@ npx sequelize-cli db:seed:all
 **Pronto quando**
 
 - [ ] `db:migrate` cria as 5 tabelas e os triggers sem erro; `db:migrate:undo:all` desfaz.
-- [ ] `db:seed:all` cria os dados acima.
-- [ ] Um `DELETE FROM ocorrencias` executado direto no banco **falha** com "Ocorrências não podem ser excluídas".
-- [ ] Um `UPDATE ocorrencias SET descricao = 'x'` executado direto no banco **falha** com "Ocorrências não podem ser alteradas".
-- [ ] `GET /api/health` mostra `"banco": "conectado"`.
+- [x] `npm run db:seed` cria os dados de desenvolvimento previstos.
+- [x] Um `DELETE FROM ocorrencias` executado direto no banco **falha** com "Ocorrências não podem ser excluídas".
+- [x] Um `UPDATE ocorrencias SET descricao = 'x'` executado direto no banco **falha** com "Ocorrências não podem ser alteradas".
+- [x] `GET /api/health` mostra `"banco": "conectado"`.
 
 ---
 
@@ -346,11 +346,11 @@ async function login(req, res) {
 
 **Pronto quando**
 
-- [ ] Login com `2026000001`/`senha123` devolve token e usuário; senha errada devolve `401` com a **mesma** mensagem de matrícula inexistente.
-- [ ] Qualquer rota protegida sem token devolve `401 NAO_AUTENTICADO`.
-- [ ] `GET /api/auth/me` devolve o usuário do token.
-- [ ] A senha **nunca** aparece em nenhuma resposta.
-- [ ] Após exceder o limite de tentativas, o login responde `429`.
+- [x] Login com `2026000001`/`senha123` devolve token e usuário; senha errada devolve `401` com a **mesma** mensagem de matrícula inexistente.
+- [x] Qualquer rota protegida sem token devolve `401 NAO_AUTENTICADO`.
+- [x] `GET /api/auth/me` devolve o usuário do token.
+- [x] A senha **nunca** aparece em nenhuma resposta.
+- [x] Após exceder o limite de tentativas, o login responde `429`.
 
 ---
 
@@ -371,10 +371,10 @@ async function login(req, res) {
 
 **Pronto quando**
 
-- [ ] Registrar como **coordenador** em qualquer aluno retorna `201` e a linha existe no banco com `turma_id` igual à turma do aluno **naquele momento**.
-- [ ] Registrar como **Prof. Marcos** em aluno do 8º A funciona; em aluno do **7º C** retorna `403`.
-- [ ] Todos os erros de validação voltam no formato único com `detalhes` por campo.
-- [ ] `criadoPor` enviado no body é **ignorado**.
+- [x] Registrar como **coordenador** em qualquer aluno retorna `201` e a linha existe no banco com `turma_id` igual à turma do aluno **naquele momento**.
+- [x] Registrar como **Prof. Marcos** em aluno do 8º A funciona; em aluno do **7º C** retorna `403`.
+- [x] Todos os erros de validação voltam no formato único com `detalhes` por campo.
+- [x] `criadoPor` enviado no body é **ignorado**.
 
 ---
 
@@ -394,10 +394,10 @@ async function login(req, res) {
 
 **Pronto quando**
 
-- [ ] Sem filtros, retorna só **ativas**, da mais recente para a mais antiga, com `total`, `page` e `pageSize`.
-- [ ] Combinar `tipo` + `gravidade` + período + `q` funciona.
-- [ ] Lista vazia retorna `200` com `itens: []`.
-- [ ] Professor nunca recebe ocorrência de turma não vinculada.
+- [x] Sem filtros, retorna só **ativas**, da mais recente para a mais antiga, com `total`, `page` e `pageSize`.
+- [x] Combinar `tipo` + `gravidade` + período + `q` funciona.
+- [x] Lista vazia retorna `200` com `itens: []`.
+- [x] Professor nunca recebe ocorrência de turma não vinculada.
 
 ---
 
@@ -416,9 +416,9 @@ async function login(req, res) {
 
 **Pronto quando**
 
-- [ ] Arquivar sem motivo → `400`; arquivar duas vezes → `409`; professor sem vínculo → `403`.
-- [ ] Após arquivar, a ocorrência continua com tipo, gravidade, descrição e data **idênticos**, e `arquivamento` traz motivo, autor e data/hora.
-- [ ] `PUT`, `PATCH` e `DELETE` em `/api/ocorrencias/:id` retornam `405`.
+- [x] Arquivar sem motivo → `400`; arquivar duas vezes → `409`; professor sem vínculo → `403`.
+- [x] Após arquivar, a ocorrência continua com tipo, gravidade, descrição e data **idênticos**, e `arquivamento` traz motivo, autor e data/hora.
+- [x] `PUT`, `PATCH` e `DELETE` em `/api/ocorrencias/:id` retornam `405`.
 
 ---
 
@@ -438,10 +438,10 @@ async function login(req, res) {
 
 **Pronto quando**
 
-- [ ] Logado como aluno, `GET /me/ocorrencias` só traz as próprias; `GET /alunos/{outroId}/ocorrencias` → `403`.
-- [ ] Depois de transferir um aluno (Tarefa 1.8), o histórico antigo continua mostrando a turma original.
-- [ ] `GET /alunos?q=ana` encontra por nome e `?q=2026010101` por matrícula.
-- [ ] Professor vê contadores (R12/R13) que somam apenas ocorrências das suas turmas; um aluno transferido ainda aparece no histórico com os itens da turma vinculada.
+- [x] Logado como aluno, `GET /me/ocorrencias` só traz as próprias; `GET /alunos/{outroId}/ocorrencias` → `403`.
+- [x] Depois de transferir um aluno (Tarefa 1.8), o histórico antigo continua mostrando a turma original.
+- [x] `GET /alunos?q=ana` encontra por nome e `?q=2026010101` por matrícula.
+- [x] Professor vê contadores (R12/R13) que somam apenas ocorrências das suas turmas; um aluno transferido ainda aparece no histórico com os itens da turma vinculada.
 
 ---
 
@@ -461,10 +461,10 @@ async function login(req, res) {
 
 **Pronto quando**
 
-- [ ] Professor e aluno recebem `403` em todas as rotas de cadastro.
-- [ ] Cadastrar aluno cria também o acesso; o novo aluno consegue fazer login.
-- [ ] **Teste de RN5:** registrar ocorrência para um aluno do 8º A → transferir para o 9º B → a ocorrência antiga continua com turma 8º A e o **Prof. Marcos** ainda consegue arquivá-la pela turma registrada.
-- [ ] Vincular um professor a uma turma o habilita a registrar para alunos dela imediatamente.
+- [x] Professor e aluno recebem `403` em todas as rotas de cadastro.
+- [x] Cadastrar aluno cria também o acesso; o novo aluno consegue fazer login.
+- [x] **Teste de RN5:** registrar ocorrência para um aluno do 8º A → transferir para o 9º B → a ocorrência antiga continua com turma 8º A e o **Prof. Marcos** ainda consegue arquivá-la pela turma registrada.
+- [x] Vincular um professor a uma turma o habilita a registrar para alunos dela imediatamente.
 
 ---
 
@@ -512,8 +512,8 @@ describe('P1 - Ocorrência é imutável', () => {
 
 **Pronto quando**
 
-- [ ] `npm test` passa com todos os casos da tabela.
-- [ ] Cada propriedade P1–P5 tem pelo menos um teste nomeado com seu identificador.
+- [x] `npm test` passa com todos os casos da tabela.
+- [x] Cada propriedade P1–P5 tem pelo menos um teste nomeado com seu identificador.
 
 ---
 
@@ -524,7 +524,7 @@ describe('P1 - Ocorrência é imutável', () => {
 **Checklist de aprovação**
 
 - [ ] R01 a R19 executadas no `api.http` e funcionando (feliz + erros).
-- [ ] `npm test` verde.
+- [x] `npm test` verde.
 - [ ] Fluxo do Marco de Entrega (Requirements §11, itens 1 a 6) executado **somente pela API**.
 - [ ] `.env.example` atualizado; README do backend com passos para criar o banco, migrar, semear e subir a API.
 - [ ] Nenhuma rota ou campo fora do Design.
@@ -561,7 +561,7 @@ npm install -D vitest @testing-library/react @testing-library/jest-dom jsdom
 
 - [ ] `npm run dev` abre a aplicação em `localhost:5173`.
 - [ ] Uma chamada de teste a `GET /api/health` funciona (CORS ok).
-- [ ] Os tokens de cor do Design estão disponíveis como classes.
+- [x] Os tokens de cor do Design estão disponíveis como classes.
 
 ---
 
@@ -581,7 +581,7 @@ npm install -D vitest @testing-library/react @testing-library/jest-dom jsdom
 **Pronto quando**
 
 - [ ] Todos os componentes renderizam os estados do Figma (inclusive badges de gravidade e situação com texto).
-- [ ] `Drawer` e `Dialog` fecham com `Esc` e prendem o foco.
+- [x] `Drawer` e `Dialog` fecham com `Esc` e prendem o foco.
 
 ---
 
@@ -601,8 +601,8 @@ npm install -D vitest @testing-library/react @testing-library/jest-dom jsdom
 **Pronto quando**
 
 - [ ] Login válido leva à página correta do perfil; inválido mostra "Matrícula ou senha inválidos.".
-- [ ] Recarregar a página mantém a sessão; um token expirado leva ao login.
-- [ ] Acessar `/ocorrencias` sem login redireciona para `/login`.
+- [x] Recarregar a página mantém a sessão; um token expirado leva ao login.
+- [x] Acessar `/ocorrencias` sem login redireciona para `/login`.
 
 ---
 
@@ -620,8 +620,8 @@ npm install -D vitest @testing-library/react @testing-library/jest-dom jsdom
 
 **Pronto quando**
 
-- [ ] Cada perfil vê somente as suas abas; rotas de outro perfil redirecionam.
-- [ ] O header permanece visível ao rolar.
+- [x] Cada perfil vê somente as suas abas; rotas de outro perfil redirecionam.
+- [x] O header permanece visível ao rolar.
 
 ---
 
@@ -641,8 +641,8 @@ npm install -D vitest @testing-library/react @testing-library/jest-dom jsdom
 **Pronto quando**
 
 - [ ] A lista mostra os dados reais da API; trocar aba, filtro ou página atualiza a URL e a lista.
-- [ ] Professor só vê turmas vinculadas (opções de turma vêm de `GET /turmas`).
-- [ ] O estado vazio e o de erro aparecem corretamente.
+- [x] Professor só vê turmas vinculadas (opções de turma vêm de `GET /turmas`).
+- [x] O estado vazio e o de erro aparecem corretamente.
 
 ---
 
@@ -663,8 +663,8 @@ npm install -D vitest @testing-library/react @testing-library/jest-dom jsdom
 
 **Pronto quando**
 
-- [ ] Registrar uma ocorrência pela interface cria o registro no banco e ele aparece no topo da lista.
-- [ ] Professor só encontra alunos das suas turmas no combobox.
+- [x] Registrar uma ocorrência pela interface cria o registro no banco e ele aparece no topo da lista.
+- [x] Professor só encontra alunos das suas turmas no combobox.
 - [ ] Todas as validações funcionam; Esc/✕/Cancelar pedem confirmação quando há dados.
 
 ---
@@ -682,8 +682,8 @@ npm install -D vitest @testing-library/react @testing-library/jest-dom jsdom
 
 **Pronto quando**
 
-- [ ] Arquivar sem motivo é bloqueado; `409` e `403` mostram mensagem clara.
-- [ ] O detalhe de uma arquivada exibe o original **e** os dados do arquivamento.
+- [x] Arquivar sem motivo é bloqueado; `409` e `403` mostram mensagem clara.
+- [x] O detalhe de uma arquivada exibe o original **e** os dados do arquivamento.
 
 ---
 
@@ -699,8 +699,8 @@ npm install -D vitest @testing-library/react @testing-library/jest-dom jsdom
 
 **Pronto quando**
 
-- [ ] Selecionar um aluno atualiza o painel lateral com o resumo e as 3 últimas ocorrências.
-- [ ] A ficha mostra a turma **registrada** (e não a atual) em cada ocorrência de um aluno transferido.
+- [x] Selecionar um aluno atualiza o painel lateral com o resumo e as 3 últimas ocorrências.
+- [x] A ficha mostra a turma **registrada** (e não a atual) em cada ocorrência de um aluno transferido.
 
 ---
 
@@ -716,7 +716,7 @@ npm install -D vitest @testing-library/react @testing-library/jest-dom jsdom
 
 **Pronto quando**
 
-- [ ] O coordenador cadastra turma, aluno, vincula professor e transfere aluno pela interface.
+- [x] O coordenador cadastra turma, aluno, vincula professor e transfere aluno pela interface.
 - [ ] Professor e aluno não veem nem acessam a página.
 
 ---
@@ -732,8 +732,8 @@ npm install -D vitest @testing-library/react @testing-library/jest-dom jsdom
 
 **Pronto quando**
 
-- [ ] O aluno vê apenas o próprio histórico e nenhuma ação de registro ou arquivamento.
-- [ ] Digitar na URL a rota de outro perfil redireciona.
+- [x] O aluno vê apenas o próprio histórico e nenhuma ação de registro ou arquivamento.
+- [x] Digitar na URL a rota de outro perfil redireciona.
 
 ---
 
@@ -803,7 +803,7 @@ npm install -D vitest @testing-library/react @testing-library/jest-dom jsdom
 
 **Pronto quando**
 
-- [ ] Outra pessoa consegue rodar o projeto só com o README.
+- [x] Outra pessoa consegue rodar o projeto só com o README.
 - [ ] Os 3 arquivos estão consistentes entre si (rotas, requisitos e tarefas).
 
 ---

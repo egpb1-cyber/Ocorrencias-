@@ -11,6 +11,8 @@ import FormSelect from '../ui/FormSelect';
 import { TURNOS } from '../../utils/constantes';
 import { plural } from '../../utils/formatadores';
 
+const anoAtual = new Date().getFullYear();
+
 /** Aba do coordenador: cria turmas e vincula professores (RN3). */
 export default function TurmasVinculos() {
   const toast = useToast();
@@ -20,7 +22,7 @@ export default function TurmasVinculos() {
   const vinculados = useFetch(() => api.get(`/turmas/${sel}/professores`).then((r) => r.data), [sel], { ativo: !!sel });
   const [novoProf, setNovoProf] = useState('');
   const [dialogo, setDialogo] = useState(false);
-  const [f, setF] = useState({ nome: '', ano: '', turno: 'manha' });
+  const [f, setF] = useState({ nome: '', ano: '', anoLetivo: String(anoAtual), status: 'ativo', turno: 'manha' });
   const [erros, setErros] = useState({});
 
   useEffect(() => { if (!sel && turmas.dados?.length) setSel(turmas.dados[0].id); }, [turmas.dados, sel]);
@@ -28,9 +30,11 @@ export default function TurmasVinculos() {
   async function criar(e) {
     e.preventDefault();
     try {
-      await api.post('/turmas', { nome: f.nome.trim(), ano: Number(f.ano), turno: f.turno });
+      await api.post('/turmas', {
+        nome: f.nome.trim(), ano: Number(f.ano), anoLetivo: Number(f.anoLetivo), status: f.status, turno: f.turno,
+      });
       toast.sucesso('Turma cadastrada.');
-      setDialogo(false); setF({ nome: '', ano: '', turno: 'manha' }); setErros({}); turmas.recarregar();
+      setDialogo(false); setF({ nome: '', ano: '', anoLetivo: String(anoAtual), status: 'ativo', turno: 'manha' }); setErros({}); turmas.recarregar();
     } catch (err) { const r = lerErro(err); setErros(Object.keys(r.campos).length ? r.campos : { nome: r.mensagem }); }
   }
 
@@ -50,11 +54,12 @@ export default function TurmasVinculos() {
       <Cartao>
         <div className="flex items-center justify-between p-4"><h2 className="font-bold">Turmas</h2><Button icone={Plus} onClick={() => setDialogo(true)}>Nova turma</Button></div>
         <table className="w-full text-sm">
-          <thead className="border-y border-line bg-gray-50/60"><tr>{['Turma', 'Ano', 'Período', 'Alunos'].map((h) => <th key={h} className="px-5 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-muted">{h}</th>)}</tr></thead>
+          <thead className="border-y border-line bg-gray-50/60"><tr>{['Turma', 'Ano', 'Ano letivo', 'Status', 'Período', 'Alunos'].map((h) => <th key={h} className="px-5 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-muted">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-line">
             {turmas.dados.map((t) => (
               <tr key={t.id} onClick={() => setSel(t.id)} className={`cursor-pointer hover:bg-gray-50 ${sel === t.id ? 'bg-brand-soft/60' : ''}`}>
                 <td className="px-5 py-3 font-semibold">{t.nome}</td><td className="px-5 py-3 text-muted">{t.ano}º</td>
+                <td className="px-5 py-3 text-muted">{t.anoLetivo}</td><td className="px-5 py-3 text-muted">{t.status === 'ativo' ? 'Ativa' : 'Inativa'}</td>
                 <td className="px-5 py-3 text-muted">{TURNOS.find((x) => x.valor === t.turno)?.rotulo}</td><td className="px-5 py-3 text-muted">{t.totalAlunos}</td>
               </tr>
             ))}
@@ -77,6 +82,8 @@ export default function TurmasVinculos() {
         <form onSubmit={criar} className="space-y-4" noValidate>
           <TextField rotulo="Nome da turma" obrigatorio placeholder="Ex.: 8º C" value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} erro={erros.nome} />
           <TextField rotulo="Ano (número)" obrigatorio type="number" min={1} max={12} value={f.ano} onChange={(e) => setF({ ...f, ano: e.target.value })} erro={erros.ano} />
+          <TextField rotulo="Ano letivo" obrigatorio type="number" min={1} max={9999} value={f.anoLetivo} onChange={(e) => setF({ ...f, anoLetivo: e.target.value })} erro={erros.anoLetivo} />
+          <FormSelect rotulo="Status" obrigatorio opcoes={[{ valor: 'ativo', rotulo: 'Ativa' }, { valor: 'inativo', rotulo: 'Inativa' }]} value={f.status} onChange={(status) => setF({ ...f, status })} />
           <FormSelect rotulo="Período" obrigatorio opcoes={TURNOS} value={f.turno} onChange={(turno) => setF({ ...f, turno })} placeholder="Selecione" />
           <div className="flex justify-end gap-3 pt-2"><Button type="button" variante="secundario" onClick={() => setDialogo(false)}>Cancelar</Button><Button type="submit">Cadastrar turma</Button></div>
         </form>

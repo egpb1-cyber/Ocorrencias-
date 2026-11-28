@@ -149,8 +149,13 @@ describe('P3 — Turma do momento (RN5) e cadastros (Req. 6)', () => {
     expect((await h.api().post(`/api/ocorrencias/${c.body.id}/arquivamento`).set(h.auth(marcos)).send({ motivo: 'ok' })).status).toBe(200);
   });
   it('cadastrar turma/aluno: duplicidade → 409; novo aluno loga com a matrícula', async () => {
-    const t = await h.api().post('/api/turmas').set(h.auth(coord)).send({ nome: '5º A', ano: 5, turno: 'tarde' });
+    const t = await h.api().post('/api/turmas').set(h.auth(coord)).send({
+      nome: '5º A', ano: 5, anoLetivo: 2027, status: 'inativo', turno: 'tarde',
+    });
     expect(t.status).toBe(201);
+    expect(t.body).toMatchObject({ anoLetivo: 2027, status: 'inativo' });
+    const listada = (await h.api().get('/api/turmas').set(h.auth(coord))).body.find((turma) => turma.id === t.body.id);
+    expect(listada).toMatchObject({ anoLetivo: 2027, status: 'inativo' });
     expect((await h.api().post('/api/turmas').set(h.auth(coord)).send({ nome: '5º A', ano: 5 })).status).toBe(409);
     const al = await h.api().post('/api/alunos').set(h.auth(coord)).send({ nome: 'Novo Aluno Teste', matricula: '2026999001', turmaId: t.body.id });
     expect(al.status).toBe(201);
@@ -158,6 +163,13 @@ describe('P3 — Turma do momento (RN5) e cadastros (Req. 6)', () => {
     expect(dup.status).toBe(409);
     expect(dup.body.detalhes[0].aluno.nome).toBe('Novo Aluno Teste');
     expect(await h.loginComo('2026999001', '2026999001')).toBeTruthy();
+
+    const padrao = await h.api().post('/api/turmas').set(h.auth(coord)).send({ nome: '5º B', ano: 5 });
+    expect(padrao.status).toBe(201);
+    expect(padrao.body).toMatchObject({ anoLetivo: new Date().getFullYear(), status: 'ativo' });
+    expect((await h.api().post('/api/turmas').set(h.auth(coord)).send({
+      nome: '5º C', ano: 5, status: 'encerrada',
+    })).status).toBe(400);
   });
   it('professor/aluno não cadastram turmas nem alunos → 403', async () => {
     expect((await h.api().post('/api/turmas').set(h.auth(marcos)).send({ nome: 'X', ano: 1 })).status).toBe(403);
@@ -195,13 +207,22 @@ describe('Alunos, painel e exportação', () => {
     expect((await h.api().get(`/api/alunos?turmaId=${turmaAlheia.id}`).set(h.auth(helena))).status).toBe(403);
   });
   it('painel: destaque positivo não conta; resumo e turmas respondem', async () => {
+    const inativa = await h.api().post('/api/turmas').set(h.auth(coord)).send({
+      nome: '5º Z', ano: 5, status: 'inativo',
+    });
+    expect(inativa.status).toBe(201);
     const em = await h.api().get('/api/painel/alunos-em-atencao').set(h.auth(coord));
     const nomes = em.body.map((x) => x.nome);
     expect(nomes).toEqual(expect.arrayContaining(['Eduardo Pires Santos', 'Gabriela Medeiros']));
     const resumo = await h.api().get('/api/painel/resumo').set(h.auth(coord));
     expect(resumo.body.kpis.totalRegistrado).toBeGreaterThan(30);
     expect(resumo.body.porTipo).toHaveLength(5);
-    expect((await h.api().get('/api/painel/turmas?periodoDias=60').set(h.auth(coord))).body.length).toBeGreaterThan(5);
+    const turmasPainel = (await h.api().get('/api/painel/turmas?periodoDias=60').set(h.auth(coord))).body;
+    expect(turmasPainel.length).toBeGreaterThan(5);
+    expect(turmasPainel.every((turma) => turma.status === 'ativo')).toBe(true);
+    expect(turmasPainel.some((turma) => turma.nome === '5º Z')).toBe(false);
+    const turmasCadastro = (await h.api().get('/api/turmas').set(h.auth(coord))).body;
+    expect(turmasCadastro.some((turma) => turma.nome === '5º Z' && turma.status === 'inativo')).toBe(true);
     expect((await h.api().get('/api/painel/resumo').set(h.auth(aluna))).status).toBe(403);
   });
   it('exportar lista em CSV', async () => {

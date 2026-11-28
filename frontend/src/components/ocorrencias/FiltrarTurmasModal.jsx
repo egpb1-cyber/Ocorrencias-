@@ -14,8 +14,12 @@ const semAcento = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLo
  * "Filtrar por turma": busca por texto ou seleção por Ano e Período.
  * Clicar fora (ou Esc) cancela; "Aplicar filtro" devolve os ids escolhidos.
  */
-export default function FiltrarTurmasModal({ aberto, selecionadas = [], onFechar, onAplicar }) {
-  const { dados: turmas, carregando, erro, recarregar } = useFetch(() => api.get('/turmas').then((r) => r.data), [aberto], { ativo: aberto });
+export default function FiltrarTurmasModal({ aberto, selecionadas = [], somenteAtivas = false, onFechar, onAplicar }) {
+  const { dados, carregando, erro, recarregar } = useFetch(() => api.get('/turmas').then((r) => r.data), [aberto], { ativo: aberto });
+  const turmas = useMemo(() => {
+    if (!dados || !somenteAtivas) return dados;
+    return dados.filter((turma) => turma.status === 'ativo');
+  }, [dados, somenteAtivas]);
   const [busca, setBusca] = useState('');
   const [periodo, setPeriodo] = useState('todos');
   const [marcadas, setMarcadas] = useState([]);
