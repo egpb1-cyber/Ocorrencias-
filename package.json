@@ -6,6 +6,7 @@
   "scripts": {
     "install:all": "npm install && npm --prefix backend install && npm --prefix frontend install",
     "setup": "npm --prefix backend run db:reset",
+    "start": "npm --prefix backend start",
     "dev": "concurrently -n API,WEB -c green,cyan \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
     "dev:api": "npm --prefix backend run dev",
     "dev:web": "npm --prefix frontend run dev",

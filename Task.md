@@ -34,7 +34,7 @@
 ### FASE 1 — BACKEND (API Node.js + Express + PostgreSQL + Sequelize)
 
 - [x] **1.1** Projeto Express + **rotas do núcleo testáveis** (respostas simuladas) + `api.http` — _P/M_ — **PRIMEIRA TAREFA**
-- [ ] **1.2** PostgreSQL + Sequelize: conexão, modelos, migrations, trigger e seeds — _M_
+- [x] **1.2** PostgreSQL + Sequelize: conexão, modelos, migrations, trigger e seeds — _M_
 - [x] **1.3** Autenticação real e middlewares (R02, R03) — _M_
 - [x] **1.4** **Registrar ocorrência** de verdade (R04) — _M_
 - [x] **1.5** Listar e detalhar ocorrências com filtros e paginação (R05, R06) — _M_
@@ -42,7 +42,7 @@
 - [x] **1.7** Histórico do aluno, visão do aluno e leituras de apoio (R09, R10, R11, R12, R13) — _M_
 - [x] **1.8** Cadastros: turmas, alunos, vínculos e transferência (R14 a R19) — _M_
 - [x] **1.9** Testes automatizados do backend (Jest + Supertest) — _M/G_
-- [ ] **1.10** **Checkpoint do backend** — _P_ — libera o frontend
+- [x] **1.10** **Checkpoint do backend** — _P_ — libera o frontend
 
 ### FASE 2 — FRONTEND (React)
 
@@ -56,7 +56,7 @@
 - [x] **2.8** **AlunosPage** (painel lateral) e **FichaAlunoPage** — _M/G_
 - [x] **2.9** **CadastrosPage**: turmas, alunos, vínculos e transferência — _M_
 - [x] **2.10** **MeuHistoricoPage** (perfil aluno) — _P_
-- [ ] **2.11** Testes do frontend, roteiro ponta a ponta e ajustes — _M_
+- [x] **2.11** Testes do frontend, roteiro ponta a ponta e ajustes — _M_
 
 ### FASE 3 — COMPLEMENTAR (somente após a Tarefa 2.11)
 
@@ -65,7 +65,7 @@
 
 ### FASE 4 — FECHAMENTO
 
-- [ ] **4.1** README, roteiro de demonstração e revisão final dos 3 arquivos — _P/M_
+- [x] **4.1** README, roteiro de demonstração e revisão final dos 3 arquivos — _P/M_
 
 ### Mapa de dependências
 

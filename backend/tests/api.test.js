@@ -10,7 +10,7 @@ beforeAll(async () => {
   aluna = await h.loginComo('2026010101');
   secretaria = await h.loginComo('2026000004');
 });
-afterAll(() => h.sequelize.close());
+afterAll(() => h.pool.end());
 
 describe('Autenticação (Req. 5)', () => {
   it('login inválido → 401 com mensagem genérica', async () => {
@@ -57,12 +57,11 @@ describe('P1 — Imutabilidade (RN1)', () => {
     }
   });
   it('triggers do banco bloqueiam DELETE e UPDATE por SQL direto', async () => {
-    const antes = await h.Ocorrencia.count();
-    // O SQLite devolve o erro do trigger como "Validation error"; o PostgreSQL traz a mensagem do RAISE EXCEPTION.
-    await expect(h.sequelize.query('DELETE FROM ocorrencias')).rejects.toThrow(/excluídas|Validation error/);
-    await expect(h.sequelize.query("UPDATE ocorrencias SET descricao = 'x'")).rejects.toThrow(/alteradas|Validation error/);
-    expect(await h.Ocorrencia.count()).toBe(antes);
-    expect(await h.Ocorrencia.count({ where: { descricao: 'x' } })).toBe(0);
+    const antes = Number((await h.query('SELECT COUNT(*) FROM ocorrencias')).rows[0].count);
+    await expect(h.query('DELETE FROM ocorrencias')).rejects.toThrow(/excluídas/);
+    await expect(h.query("UPDATE ocorrencias SET descricao = 'x'")).rejects.toThrow(/alteradas/);
+    expect(Number((await h.query('SELECT COUNT(*) FROM ocorrencias')).rows[0].count)).toBe(antes);
+    expect(Number((await h.query("SELECT COUNT(*) FROM ocorrencias WHERE descricao = 'x'")).rows[0].count)).toBe(0);
   });
 });
 
@@ -95,7 +94,7 @@ describe('P2 — Isolamento por vínculo (RN3)', () => {
     expect((await h.api().get(`/api/ocorrencias?turmaId=${a.turmaId}`).set(h.auth(helena))).status).toBe(403);
     const lista = await h.api().get('/api/ocorrencias?pageSize=50').set(h.auth(helena));
     expect(lista.body.itens.every((o) => o.turma.nome === '7º C')).toBe(true);
-    const o = await h.Ocorrencia.findOne({ where: { turmaId: a.turmaId } });
+    const o = (await h.query('SELECT id FROM ocorrencias WHERE turma_id = $1 LIMIT 1', [a.turmaId])).rows[0];
     expect((await h.api().get(`/api/ocorrencias/${o.id}`).set(h.auth(helena))).status).toBe(403);
     expect((await h.api().post(`/api/ocorrencias/${o.id}/arquivamento`).set(h.auth(helena)).send({ motivo: 'x' })).status).toBe(403);
   });

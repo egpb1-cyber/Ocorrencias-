@@ -1,6 +1,6 @@
-const { Op, where, fn, col } = require('sequelize');
 const bcrypt = require('bcryptjs');
-const { sequelize, Aluno, Turma, Usuario, Ocorrencia } = require('../models');
+const { query, transaction } = require('../config/database');
+const { camelizeRows } = require('../utils/db');
 const env = require('../config/env');
 const ErroApp = require('../utils/ErroApp');
 const { paginar } = require('../utils/paginacao');
@@ -8,7 +8,6 @@ const { diasAtrasISO } = require('../utils/datas');
 const { ATENCAO_GRAVES, ATENCAO_TOTAL, PERIODO_ATENCAO_DIAS } = require('../utils/constantes');
 const { turmasPermitidas, podeVerAluno } = require('./escopo.service');
 
-/** Critério "em atenção" (Req. 7): 3+ graves OU 5+ ativas no período; "Destaque positivo" não conta. */
 function emAtencao(ocorrencias) {
   const corte = diasAtrasISO(PERIODO_ATENCAO_DIAS);
   const rel = ocorrencias.filter((o) => !o.arquivada && o.tipo !== 'destaque_positivo' && o.dataOcorrencia >= corte);
@@ -16,12 +15,19 @@ function emAtencao(ocorrencias) {
   return graves >= ATENCAO_GRAVES || rel.length >= ATENCAO_TOTAL;
 }
 
-/** Ocorrências usadas nos contadores — para professor, só de turmas vinculadas (Req. 4.6). */
 async function ocorrenciasDeAlunos(alunoIds, permitidas) {
-  if (!alunoIds.length) return [];
-  const w = { alunoId: alunoIds };
-  if (permitidas !== null) w.turmaId = permitidas;
-  return Ocorrencia.findAll({ where: w, attributes: ['alunoId', 'gravidade', 'tipo', 'dataOcorrencia', 'arquivada', 'turmaId'], raw: true });
+  if (!alunoIds.length || (permitidas !== null && !permitidas.length)) return [];
+  const values = [alunoIds];
+  let where = 'aluno_id = ANY($1::uuid[])';
+  if (permitidas !== null) {
+    values.push(permitidas);
+    where += ' AND turma_id = ANY($2::uuid[])';
+  }
+  const result = await query(
+    `SELECT aluno_id, gravidade, tipo, data_ocorrencia, arquivada, turma_id FROM ocorrencias WHERE ${where}`,
+    values,
+  );
+  return camelizeRows(result.rows);
 }
 
 function resumir(ocorrencias) {
@@ -36,8 +42,6 @@ function resumir(ocorrencias) {
   };
 }
 
-const INCLUDE_TURMA = [{ model: Turma, as: 'turma', attributes: ['id', 'nome', 'ano', 'turno'] }];
-
 async function resolverTurmas(usuario, { turmaId, turmaIds }) {
   const permitidas = await turmasPermitidas(usuario);
   const pedidas = [...(turmaId ? [turmaId] : []), ...(turmaIds ? turmaIds.split(',').map((s) => s.trim()).filter(Boolean) : [])];
@@ -50,16 +54,26 @@ async function resolverTurmas(usuario, { turmaId, turmaIds }) {
   return { filtro: permitidas, permitidas };
 }
 
-/** Carrega TODOS os alunos que atendem ao filtro, já com contadores (volume escolar pequeno). */
 async function carregarAlunos(usuario, q) {
   const { filtro, permitidas } = await resolverTurmas(usuario, q);
-  const w = {};
-  if (filtro !== null) w.turmaId = filtro;
-  if (q.q) {
-    const p = `%${q.q.toLowerCase()}%`;
-    w[Op.or] = [where(fn('lower', col('Aluno.nome')), { [Op.like]: p }), where(fn('lower', col('Aluno.matricula')), { [Op.like]: p })];
+  if (filtro !== null && !filtro.length) return [];
+  const values = [];
+  const conditions = [];
+  if (filtro !== null) {
+    values.push(filtro);
+    conditions.push(`a.turma_id = ANY($${values.length}::uuid[])`);
   }
-  const alunos = await Aluno.findAll({ where: w, include: INCLUDE_TURMA });
+  if (q.q) {
+    values.push(`%${q.q}%`);
+    conditions.push(`(a.nome ILIKE $${values.length} OR a.matricula ILIKE $${values.length})`);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const result = await query(
+    `SELECT a.*, t.id AS turma_ref_id, t.nome AS turma_nome, t.ano AS turma_ano, t.turno AS turma_turno
+     FROM alunos a JOIN turmas t ON t.id = a.turma_id ${where} ORDER BY a.nome`,
+    values,
+  );
+  const alunos = camelizeRows(result.rows);
   const ocs = await ocorrenciasDeAlunos(alunos.map((a) => a.id), permitidas);
   const porAluno = new Map();
   ocs.forEach((o) => porAluno.set(o.alunoId, [...(porAluno.get(o.alunoId) || []), o]));
@@ -70,7 +84,7 @@ async function carregarAlunos(usuario, q) {
       id: a.id,
       nome: a.nome,
       matricula: a.matricula,
-      turma: { id: a.turma.id, nome: a.turma.nome },
+      turma: { id: a.turmaRefId, nome: a.turmaNome },
       totalOcorrenciasAtivas: r.totalAtivas,
       graves: r.graves,
       ultimaOcorrenciaEm: r.ultimaOcorrenciaEm,
@@ -99,60 +113,77 @@ async function listar(usuario, q) {
   return { itens: lista.slice(offset, offset + pageSize), total: lista.length, page, pageSize, resumo };
 }
 
+async function buscarAluno(id) {
+  const result = await query(
+    `SELECT a.*, t.id AS turma_ref_id, t.nome AS turma_nome
+     FROM alunos a JOIN turmas t ON t.id = a.turma_id WHERE a.id = $1`,
+    [id],
+  );
+  const a = camelizeRows(result.rows)[0];
+  return a ? { ...a, turma: { id: a.turmaRefId, nome: a.turmaNome } } : null;
+}
+
 async function detalhar(usuario, id) {
-  const aluno = await Aluno.findByPk(id, { include: INCLUDE_TURMA });
+  const aluno = await buscarAluno(id);
   if (!aluno) throw new ErroApp(404, 'NAO_ENCONTRADO', 'Aluno não encontrado.');
   if (!(await podeVerAluno(usuario, aluno))) throw new ErroApp(403, 'ACESSO_NEGADO', 'Acesso negado.');
   const permitidas = await turmasPermitidas(usuario);
   const ocs = await ocorrenciasDeAlunos([aluno.id], usuario.perfil === 'aluno' ? null : permitidas);
   const r = resumir(ocs);
   return {
-    id: aluno.id,
-    nome: aluno.nome,
-    matricula: aluno.matricula,
-    turma: { id: aluno.turma.id, nome: aluno.turma.nome },
+    id: aluno.id, nome: aluno.nome, matricula: aluno.matricula, turma: aluno.turma,
     situacao: r.emAtencao ? 'atencao' : 'regular',
     resumo: { totalAtivas: r.totalAtivas, graves: r.graves, arquivadas: r.arquivadas, ultimaOcorrenciaEm: r.ultimaOcorrenciaEm },
   };
 }
 
-/** R15 — cria o aluno e o seu acesso (senha inicial = matrícula) numa transação. */
 async function criar({ nome, matricula, turmaId, email }) {
-  const turma = await Turma.findByPk(turmaId);
+  const turmaResult = await query('SELECT id, nome FROM turmas WHERE id = $1', [turmaId]);
+  const turma = camelizeRows(turmaResult.rows)[0];
   if (!turma) throw new ErroApp(404, 'NAO_ENCONTRADO', 'Turma não encontrada.');
 
-  const existente = await Aluno.findOne({ where: { matricula }, include: INCLUDE_TURMA });
-  if (existente || (await Usuario.findOne({ where: { matricula } }))) {
+  const existenteResult = await query(
+    `SELECT a.id, a.nome, a.matricula, t.id AS turma_ref_id, t.nome AS turma_nome
+     FROM alunos a JOIN turmas t ON t.id = a.turma_id WHERE a.matricula = $1`,
+    [matricula],
+  );
+  const existente = camelizeRows(existenteResult.rows)[0];
+  const usuarioResult = await query('SELECT id FROM usuarios WHERE matricula = $1', [matricula]);
+  if (existente || usuarioResult.rowCount) {
     throw new ErroApp(409, 'CONFLITO', 'Já existe um cadastro com esta matrícula.',
-      existente ? [{ campo: 'matricula', mensagem: 'Matrícula já cadastrada.', aluno: { id: existente.id, nome: existente.nome, turma: { id: existente.turma.id, nome: existente.turma.nome } } }] : undefined);
+      existente ? [{ campo: 'matricula', mensagem: 'Matrícula já cadastrada.', aluno: { id: existente.id, nome: existente.nome, turma: { id: existente.turmaRefId, nome: existente.turmaNome } } }] : undefined);
   }
 
-  const aluno = await sequelize.transaction(async (transaction) => {
-    const usuario = await Usuario.create({
-      nome, matricula, perfil: 'aluno',
-      email: email || `${matricula}@${env.email.dominio}`,
-      senhaHash: await bcrypt.hash(matricula, 10),
-    }, { transaction });
-    return Aluno.create({ nome, matricula, turmaId, usuarioId: usuario.id }, { transaction });
+  const senhaHash = await bcrypt.hash(matricula, 10);
+  const aluno = await transaction(async (client) => {
+    const usuario = await client.query(
+      `INSERT INTO usuarios (nome, matricula, perfil, email, senha_hash)
+       VALUES ($1, $2, 'aluno', $3, $4) RETURNING id`,
+      [nome, matricula, email || `${matricula}@${env.email.dominio}`, senhaHash],
+    );
+    const created = await client.query(
+      'INSERT INTO alunos (nome, matricula, turma_id, usuario_id) VALUES ($1, $2, $3, $4) RETURNING id, nome, matricula',
+      [nome, matricula, turmaId, usuario.rows[0].id],
+    );
+    return created.rows[0];
   });
-  return { id: aluno.id, nome: aluno.nome, matricula: aluno.matricula, turma: { id: turma.id, nome: turma.nome } };
+  return { ...camelizeRows([aluno])[0], turma: { id: turma.id, nome: turma.nome } };
 }
 
-/** R16 — altera SOMENTE alunos.turma_id; as ocorrências antigas mantêm a turma registrada (RN5). */
 async function transferir(id, turmaId) {
-  const aluno = await Aluno.findByPk(id);
+  const alunoResult = await query('SELECT id, nome, matricula, turma_id FROM alunos WHERE id = $1', [id]);
+  const aluno = camelizeRows(alunoResult.rows)[0];
   if (!aluno) throw new ErroApp(404, 'NAO_ENCONTRADO', 'Aluno não encontrado.');
-  const turma = await Turma.findByPk(turmaId);
+  const turmaResult = await query('SELECT id, nome FROM turmas WHERE id = $1', [turmaId]);
+  const turma = camelizeRows(turmaResult.rows)[0];
   if (!turma) throw new ErroApp(404, 'NAO_ENCONTRADO', 'Turma não encontrada.');
   if (aluno.turmaId === turmaId) throw new ErroApp(409, 'CONFLITO', 'O aluno já está nesta turma.');
-  aluno.turmaId = turmaId;
-  await aluno.save();
+  await query('UPDATE alunos SET turma_id = $1, updated_at = NOW() WHERE id = $2', [turmaId, id]);
   return { id: aluno.id, nome: aluno.nome, matricula: aluno.matricula, turma: { id: turma.id, nome: turma.nome } };
 }
 
 const csv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 
-/** Exporta a lista (CSV com ";" e BOM para abrir direto no Excel em pt-BR). */
 async function exportarCsv(usuario, q) {
   const lista = ordenar(await carregarAlunos(usuario, q), 'nome_asc');
   const cab = ['Aluno', 'Matrícula', 'Turma', 'Ocorrências ativas', 'Ocorrências graves', 'Última ocorrência', 'Situação'];

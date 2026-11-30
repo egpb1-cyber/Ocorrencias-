@@ -2,16 +2,17 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const env = require('../config/env');
-const { Usuario } = require('../models');
+const { query } = require('../config/database');
+const { camelizeRows } = require('../utils/db');
 const ErroApp = require('../utils/ErroApp');
 const { enviarEmail } = require('../utils/email');
 
 const publico = (u) => ({ id: u.id, nome: u.nome, matricula: u.matricula, perfil: u.perfil });
 
 async function login({ matricula, senha, manterConectado }) {
-  const usuario = await Usuario.findOne({ where: { matricula } });
+  const result = await query('SELECT * FROM usuarios WHERE matricula = $1', [matricula]);
+  const usuario = camelizeRows(result.rows)[0];
   const ok = usuario && (await bcrypt.compare(senha, usuario.senhaHash));
-  // Mensagem genérica: não revela se a matrícula existe (Req. 5.2)
   if (!ok) throw new ErroApp(401, 'CREDENCIAIS_INVALIDAS', 'Matrícula ou senha inválidos.');
 
   const token = jwt.sign({ perfil: usuario.perfil }, env.jwt.secret, {
@@ -22,7 +23,8 @@ async function login({ matricula, senha, manterConectado }) {
 }
 
 async function me(id) {
-  const usuario = await Usuario.findByPk(id);
+  const result = await query('SELECT * FROM usuarios WHERE id = $1', [id]);
+  const usuario = camelizeRows(result.rows)[0];
   if (!usuario) throw new ErroApp(401, 'NAO_AUTENTICADO', 'Sessão inválida ou expirada.');
   return publico(usuario);
 }
@@ -32,13 +34,13 @@ function gerarSenhaProvisoria() {
   return Array.from(crypto.randomBytes(10), (b) => alfabeto[b % alfabeto.length]).join('');
 }
 
-/** Gera uma nova senha e a envia ao e-mail institucional. A resposta é sempre a mesma (não revela se a matrícula existe). */
 async function esqueciSenha({ matricula }) {
-  const usuario = await Usuario.findOne({ where: { matricula } });
+  const result = await query('SELECT * FROM usuarios WHERE matricula = $1', [matricula]);
+  const usuario = camelizeRows(result.rows)[0];
   if (usuario) {
     const nova = gerarSenhaProvisoria();
-    usuario.senhaHash = await bcrypt.hash(nova, 10);
-    await usuario.save();
+    const senhaHash = await bcrypt.hash(nova, 10);
+    await query('UPDATE usuarios SET senha_hash = $1, updated_at = NOW() WHERE id = $2', [senhaHash, usuario.id]);
     await enviarEmail({
       para: usuario.email,
       assunto: 'Ocorrência+ — sua nova senha de acesso',
@@ -49,12 +51,13 @@ async function esqueciSenha({ matricula }) {
 }
 
 async function alterarSenha(usuarioId, { senhaAtual, novaSenha }) {
-  const usuario = await Usuario.findByPk(usuarioId);
+  const result = await query('SELECT * FROM usuarios WHERE id = $1', [usuarioId]);
+  const usuario = camelizeRows(result.rows)[0];
   if (!usuario || !(await bcrypt.compare(senhaAtual, usuario.senhaHash))) {
     throw new ErroApp(400, 'VALIDACAO', 'Dados inválidos.', [{ campo: 'senhaAtual', mensagem: 'Senha atual incorreta.' }]);
   }
-  usuario.senhaHash = await bcrypt.hash(novaSenha, 10);
-  await usuario.save();
+  const senhaHash = await bcrypt.hash(novaSenha, 10);
+  await query('UPDATE usuarios SET senha_hash = $1, updated_at = NOW() WHERE id = $2', [senhaHash, usuario.id]);
   return { mensagem: 'Senha alterada com sucesso.' };
 }
 

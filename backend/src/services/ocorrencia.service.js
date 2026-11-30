@@ -1,15 +1,32 @@
-const { Op, where, fn, col } = require('sequelize');
-const { Ocorrencia, Aluno, Turma, Usuario } = require('../models');
+const { query } = require('../config/database');
+const { camelizeRows } = require('../utils/db');
 const ErroApp = require('../utils/ErroApp');
 const { paginar } = require('../utils/paginacao');
 const { turmasPermitidas, podeAgirNaTurma, alunoDoUsuario, podeVerAluno } = require('./escopo.service');
 
-const INCLUDES = [
-  { model: Aluno, as: 'aluno', attributes: ['id', 'nome', 'matricula', 'turmaId'] },
-  { model: Turma, as: 'turma', attributes: ['id', 'nome'] },
-  { model: Usuario, as: 'autor', attributes: ['id', 'nome'] },
-  { model: Usuario, as: 'arquivador', attributes: ['id', 'nome'] },
-];
+const JOINED_SELECT = `
+  SELECT o.*,
+    a.id AS aluno_ref_id, a.nome AS aluno_nome, a.matricula AS aluno_matricula, a.turma_id AS aluno_turma_id, a.usuario_id AS aluno_usuario_id,
+    t.id AS turma_ref_id, t.nome AS turma_nome,
+    autor.id AS autor_id, autor.nome AS autor_nome,
+    arquivador.id AS arquivador_id, arquivador.nome AS arquivador_nome
+  FROM ocorrencias o
+  JOIN alunos a ON a.id = o.aluno_id
+  JOIN turmas t ON t.id = o.turma_id
+  JOIN usuarios autor ON autor.id = o.criado_por
+  LEFT JOIN usuarios arquivador ON arquivador.id = o.arquivado_por`;
+
+function estruturar(row) {
+  if (!row) return null;
+  const o = camelizeRows([row])[0];
+  return {
+    ...o,
+    aluno: { id: o.alunoRefId, nome: o.alunoNome, matricula: o.alunoMatricula, turmaId: o.alunoTurmaId, usuarioId: o.alunoUsuarioId },
+    turma: { id: o.turmaRefId, nome: o.turmaNome },
+    autor: { id: o.autorId, nome: o.autorNome },
+    arquivador: o.arquivadorId ? { id: o.arquivadorId, nome: o.arquivadorNome } : null,
+  };
+}
 
 function serializar(o) {
   return {
@@ -31,86 +48,91 @@ function serializar(o) {
 }
 
 async function carregar(id) {
-  return Ocorrencia.findByPk(id, { include: INCLUDES });
+  const result = await query(`${JOINED_SELECT} WHERE o.id = $1`, [id]);
+  return estruturar(result.rows[0]);
 }
 
-/** Monta o `where` comum às listagens (situação, tipo, gravidade, período). */
 function filtrosBase(q) {
-  const w = {};
-  if (q.situacao === 'ativas') w.arquivada = false;
-  if (q.situacao === 'arquivadas') w.arquivada = true;
-  if (q.tipo) w.tipo = q.tipo;
-  if (q.gravidade) w.gravidade = q.gravidade;
-  if (q.dataInicio || q.dataFim) {
-    w.dataOcorrencia = {};
-    if (q.dataInicio) w.dataOcorrencia[Op.gte] = new Date(q.dataInicio).toISOString().slice(0, 10);
-    if (q.dataFim) w.dataOcorrencia[Op.lte] = new Date(q.dataFim).toISOString().slice(0, 10);
+  const conditions = [];
+  const values = [];
+  if (q.situacao === 'ativas') conditions.push('o.arquivada = FALSE');
+  if (q.situacao === 'arquivadas') conditions.push('o.arquivada = TRUE');
+  if (q.tipo) {
+    values.push(q.tipo);
+    conditions.push(`o.tipo = $${values.length}`);
   }
-  return w;
+  if (q.gravidade) {
+    values.push(q.gravidade);
+    conditions.push(`o.gravidade = $${values.length}`);
+  }
+  if (q.dataInicio) {
+    values.push(new Date(q.dataInicio).toISOString().slice(0, 10));
+    conditions.push(`o.data_ocorrencia >= $${values.length}`);
+  }
+  if (q.dataFim) {
+    values.push(new Date(q.dataFim).toISOString().slice(0, 10));
+    conditions.push(`o.data_ocorrencia <= $${values.length}`);
+  }
+  return { conditions, values };
 }
 
-const ORDEM = [['dataOcorrencia', 'DESC'], ['criadoEm', 'DESC']];
+const ORDEM = 'o.data_ocorrencia DESC, o.criado_em DESC';
 
 async function registrar(usuario, dados) {
-  const aluno = await Aluno.findByPk(dados.alunoId);
+  const alunoResult = await query('SELECT * FROM alunos WHERE id = $1', [dados.alunoId]);
+  const aluno = camelizeRows(alunoResult.rows)[0];
   if (!aluno) throw new ErroApp(404, 'NAO_ENCONTRADO', 'Aluno não encontrado.');
-
   if (!(await podeAgirNaTurma(usuario, aluno.turmaId))) {
     throw new ErroApp(403, 'ACESSO_NEGADO', 'Acesso restrito às turmas em que você leciona.');
   }
-
   if (dados.referenciaId) {
-    const ref = await Ocorrencia.findByPk(dados.referenciaId);
+    const refResult = await query('SELECT aluno_id FROM ocorrencias WHERE id = $1', [dados.referenciaId]);
+    const ref = camelizeRows(refResult.rows)[0];
     if (!ref) throw new ErroApp(404, 'NAO_ENCONTRADO', 'Ocorrência de referência não encontrada.');
     if (ref.alunoId !== aluno.id) {
       throw new ErroApp(400, 'VALIDACAO', 'Dados inválidos.', [{ campo: 'referenciaId', mensagem: 'A referência deve ser do mesmo aluno.' }]);
     }
   }
-
-  const criada = await Ocorrencia.create({
-    alunoId: aluno.id,
-    turmaId: aluno.turmaId, // RN5: captura a turma atual do aluno
-    tipo: dados.tipo,
-    gravidade: dados.gravidade,
-    descricao: dados.descricao,
-    dataOcorrencia: new Date(dados.data).toISOString().slice(0, 10),
-    criadoPor: usuario.id, // sempre do token, nunca do body
-    referenciaId: dados.referenciaId ?? null,
-  });
-  return serializar(await carregar(criada.id));
+  const created = await query(
+    `INSERT INTO ocorrencias
+      (aluno_id, turma_id, tipo, gravidade, descricao, data_ocorrencia, criado_por, referencia_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [aluno.id, aluno.turmaId, dados.tipo, dados.gravidade, dados.descricao,
+      new Date(dados.data).toISOString().slice(0, 10), usuario.id, dados.referenciaId ?? null],
+  );
+  return serializar(await carregar(created.rows[0].id));
 }
 
 async function listar(usuario, q) {
   const { page, pageSize, limit, offset } = paginar(q);
-  const w = filtrosBase(q);
+  const { conditions, values } = filtrosBase(q);
   const permitidas = await turmasPermitidas(usuario);
-
   if (q.turmaId) {
     if (permitidas !== null && !permitidas.includes(q.turmaId)) {
       throw new ErroApp(403, 'ACESSO_NEGADO', 'Acesso restrito às turmas em que você leciona.');
     }
-    w.turmaId = q.turmaId;
+    values.push(q.turmaId);
+    conditions.push(`o.turma_id = $${values.length}`);
   } else if (permitidas !== null) {
-    w.turmaId = permitidas;
+    if (!permitidas.length) return { itens: [], total: 0, page, pageSize };
+    values.push(permitidas);
+    conditions.push(`o.turma_id = ANY($${values.length}::uuid[])`);
   }
-
-  const condicoes = [w];
   if (q.q) {
-    const padrao = `%${q.q.toLowerCase()}%`;
-    condicoes.push({
-      [Op.or]: [where(fn('lower', col('aluno.nome')), { [Op.like]: padrao }), where(fn('lower', col('aluno.matricula')), { [Op.like]: padrao })],
-    });
+    values.push(`%${q.q}%`);
+    conditions.push(`(a.nome ILIKE $${values.length} OR a.matricula ILIKE $${values.length})`);
   }
-
-  const { rows, count } = await Ocorrencia.findAndCountAll({
-    where: { [Op.and]: condicoes },
-    include: INCLUDES,
-    order: ORDEM,
-    limit,
-    offset,
-    distinct: true,
-  });
-  return { itens: rows.map(serializar), total: count, page, pageSize };
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const count = await query(
+    `SELECT COUNT(*)::INTEGER AS total FROM ocorrencias o JOIN alunos a ON a.id = o.aluno_id ${where}`,
+    values,
+  );
+  const pageValues = [...values, limit, offset];
+  const rows = await query(
+    `${JOINED_SELECT} ${where} ORDER BY ${ORDEM} LIMIT $${pageValues.length - 1} OFFSET $${pageValues.length}`,
+    pageValues,
+  );
+  return { itens: rows.rows.map(estruturar).map(serializar), total: count.rows[0].total, page, pageSize };
 }
 
 async function detalhar(usuario, id) {
@@ -128,38 +150,54 @@ async function detalhar(usuario, id) {
 }
 
 async function arquivar(usuario, id, motivo) {
-  const o = await Ocorrencia.findByPk(id);
+  const result = await query('SELECT id, turma_id, arquivada FROM ocorrencias WHERE id = $1', [id]);
+  const o = camelizeRows(result.rows)[0];
   if (!o) throw new ErroApp(404, 'NAO_ENCONTRADO', 'Ocorrência não encontrada.');
   if (!(await podeAgirNaTurma(usuario, o.turmaId))) {
     throw new ErroApp(403, 'ACESSO_NEGADO', 'Acesso restrito às turmas em que você leciona.');
   }
   if (o.arquivada) throw new ErroApp(409, 'CONFLITO', 'Esta ocorrência já está arquivada.');
-
-  o.arquivada = true;
-  o.motivoArquivamento = motivo;
-  o.arquivadoPor = usuario.id;
-  o.arquivadoEm = new Date();
-  await o.save(); // o hook beforeUpdate garante que nada além do arquivamento mudou
+  await query(
+    'UPDATE ocorrencias SET arquivada = TRUE, motivo_arquivamento = $1, arquivado_por = $2, arquivado_em = NOW() WHERE id = $3',
+    [motivo, usuario.id, id],
+  );
   return serializar(await carregar(id));
 }
 
-/** Histórico de um aluno (R09/R10). Cada item traz a turma REGISTRADA (RN5). */
+async function buscarAluno(id) {
+  const result = await query(
+    `SELECT a.*, t.id AS turma_ref_id, t.nome AS turma_nome
+     FROM alunos a JOIN turmas t ON t.id = a.turma_id WHERE a.id = $1`,
+    [id],
+  );
+  const aluno = camelizeRows(result.rows)[0];
+  return aluno ? { ...aluno, turma: { id: aluno.turmaRefId, nome: aluno.turmaNome } } : null;
+}
+
 async function historicoAluno(usuario, alunoId, q) {
-  const aluno = await Aluno.findByPk(alunoId, { include: [{ model: Turma, as: 'turma', attributes: ['id', 'nome'] }] });
+  const aluno = await buscarAluno(alunoId);
   if (!aluno) throw new ErroApp(404, 'NAO_ENCONTRADO', 'Aluno não encontrado.');
   if (!(await podeVerAluno(usuario, aluno))) throw new ErroApp(403, 'ACESSO_NEGADO', 'Acesso negado.');
-
   const { page, pageSize, limit, offset } = paginar(q);
-  const w = { ...filtrosBase(q), alunoId };
-  if (usuario.perfil === 'professor') w.turmaId = await turmasPermitidas(usuario);
-
-  const { rows, count } = await Ocorrencia.findAndCountAll({ where: w, include: INCLUDES, order: ORDEM, limit, offset, distinct: true });
+  const { conditions, values } = filtrosBase(q);
+  values.push(alunoId);
+  conditions.push(`o.aluno_id = $${values.length}`);
+  if (usuario.perfil === 'professor') {
+    const permitidas = await turmasPermitidas(usuario);
+    if (!permitidas.length) return { aluno: { id: aluno.id, nome: aluno.nome, matricula: aluno.matricula, turmaAtual: aluno.turma }, itens: [], total: 0, page, pageSize };
+    values.push(permitidas);
+    conditions.push(`o.turma_id = ANY($${values.length}::uuid[])`);
+  }
+  const where = `WHERE ${conditions.join(' AND ')}`;
+  const count = await query(`SELECT COUNT(*)::INTEGER AS total FROM ocorrencias o ${where}`, values);
+  const pageValues = [...values, limit, offset];
+  const result = await query(
+    `${JOINED_SELECT} ${where} ORDER BY ${ORDEM} LIMIT $${pageValues.length - 1} OFFSET $${pageValues.length}`,
+    pageValues,
+  );
   return {
-    aluno: { id: aluno.id, nome: aluno.nome, matricula: aluno.matricula, turmaAtual: { id: aluno.turma.id, nome: aluno.turma.nome } },
-    itens: rows.map(serializar),
-    total: count,
-    page,
-    pageSize,
+    aluno: { id: aluno.id, nome: aluno.nome, matricula: aluno.matricula, turmaAtual: aluno.turma },
+    itens: result.rows.map(estruturar).map(serializar), total: count.rows[0].total, page, pageSize,
   };
 }
 
@@ -169,4 +207,4 @@ async function meuHistorico(usuario, q) {
   return historicoAluno(usuario, aluno.id, q);
 }
 
-module.exports = { registrar, listar, detalhar, arquivar, historicoAluno, meuHistorico, serializar, INCLUDES };
+module.exports = { registrar, listar, detalhar, arquivar, historicoAluno, meuHistorico, serializar };

@@ -1,5 +1,4 @@
 # PostgreSQL local (opcional). Uso: docker compose up -d
-# Depois, no backend/.env: DB_DIALECT=postgres
 services:
   db:
     image: postgres:16-alpine

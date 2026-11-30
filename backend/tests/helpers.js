@@ -1,10 +1,9 @@
 process.env.NODE_ENV = 'test';
-process.env.DB_DIALECT = process.env.DB_DIALECT || 'sqlite';
-process.env.DB_STORAGE = process.env.DB_STORAGE || './storage/test.sqlite';
 
 const request = require('supertest');
 const app = require('../src/app');
-const { sequelize, Aluno, Turma, Ocorrencia } = require('../src/models');
+const { pool, query } = require('../src/config/database');
+const { camelizeRows } = require('../src/utils/db');
 const { semear } = require('../src/database/seed');
 
 const SENHA = 'senha123';
@@ -15,10 +14,13 @@ async function loginComo(matricula, senha = SENHA) {
   return r.body.token;
 }
 const auth = (token) => ({ Authorization: `Bearer ${token}` });
-const alunoPorMatricula = (m) => Aluno.findOne({ where: { matricula: m } });
+const alunoPorMatricula = async (matricula) => {
+  const result = await query('SELECT * FROM alunos WHERE matricula = $1', [matricula]);
+  return camelizeRows(result.rows)[0];
+};
 
 const dados = (alunoId, extra = {}) => ({
   alunoId, tipo: 'atraso', gravidade: 'leve', descricao: 'Chegou atrasado.', data: '2026-11-01', ...extra,
 });
 
-module.exports = { api, auth, loginComo, semear, sequelize, Aluno, Turma, Ocorrencia, alunoPorMatricula, dados, SENHA };
+module.exports = { api, auth, loginComo, semear, pool, query, alunoPorMatricula, dados, SENHA };

@@ -1,5 +1,5 @@
 const router = require('express').Router();
-const { sequelize } = require('../models');
+const { pool } = require('../config/database');
 const autenticar = require('../middlewares/autenticar');
 const autorizarPerfil = require('../middlewares/autorizarPerfil');
 const validar = require('../middlewares/validar');
@@ -9,7 +9,7 @@ const { esquemaHistorico } = require('../validators/ocorrencia.validator');
 
 router.get('/health', async (req, res) => { // R01
   let banco = 'desconectado';
-  try { await sequelize.authenticate(); banco = 'conectado'; } catch { /* mantém desconectado */ }
+  try { await pool.query('SELECT 1'); banco = 'conectado'; } catch { /* mantém desconectado */ }
   res.json({ status: 'ok', banco });
 });
 

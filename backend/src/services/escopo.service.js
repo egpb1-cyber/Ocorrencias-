@@ -1,11 +1,11 @@
-const { ProfessorTurma, Aluno, Ocorrencia } = require('../models');
+const { query } = require('../config/database');
+const { camelizeRows } = require('../utils/db');
 
-/** Turmas em que o usuário pode agir. `null` = todas (coordenador). */
 async function turmasPermitidas(usuario) {
   if (usuario.perfil === 'coordenador') return null;
   if (usuario.perfil === 'professor') {
-    const vinculos = await ProfessorTurma.findAll({ where: { professorId: usuario.id }, attributes: ['turmaId'] });
-    return vinculos.map((v) => v.turmaId);
+    const result = await query('SELECT turma_id FROM professores_turmas WHERE professor_id = $1', [usuario.id]);
+    return camelizeRows(result.rows).map((v) => v.turmaId);
   }
   return [];
 }
@@ -16,10 +16,10 @@ async function podeAgirNaTurma(usuario, turmaId) {
 }
 
 async function alunoDoUsuario(usuarioId) {
-  return Aluno.findOne({ where: { usuarioId } });
+  const result = await query('SELECT * FROM alunos WHERE usuario_id = $1', [usuarioId]);
+  return camelizeRows(result.rows)[0] || null;
 }
 
-/** Professor vê o aluno se ele está hoje em turma vinculada OU tem ocorrência registrada em turma vinculada. */
 async function podeVerAluno(usuario, aluno) {
   if (usuario.perfil === 'coordenador') return true;
   if (usuario.perfil === 'aluno') return aluno.usuarioId === usuario.id;
@@ -27,8 +27,11 @@ async function podeVerAluno(usuario, aluno) {
   const permitidas = await turmasPermitidas(usuario);
   if (permitidas.includes(aluno.turmaId)) return true;
   if (!permitidas.length) return false;
-  const existe = await Ocorrencia.count({ where: { alunoId: aluno.id, turmaId: permitidas } });
-  return existe > 0;
+  const result = await query(
+    'SELECT 1 FROM ocorrencias WHERE aluno_id = $1 AND turma_id = ANY($2::uuid[]) LIMIT 1',
+    [aluno.id, permitidas],
+  );
+  return result.rowCount > 0;
 }
 
 module.exports = { turmasPermitidas, podeAgirNaTurma, alunoDoUsuario, podeVerAluno };

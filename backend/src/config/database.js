@@ -1,21 +1,31 @@
-const path = require('path');
-const { Sequelize } = require('sequelize');
-const env = require('./env');
+require('./env');
+const { Pool, types } = require('pg');
 
-const comum = { logging: false, define: { underscored: true } };
+// Preserve PostgreSQL DATE values as YYYY-MM-DD to avoid timezone shifts.
+types.setTypeParser(1082, (value) => value);
 
-const sequelize =
-  env.db.dialect === 'postgres'
-    ? new Sequelize(env.db.name, env.db.user, env.db.pass, {
-        host: env.db.host,
-        port: env.db.port,
-        dialect: 'postgres',
-        ...comum,
-      })
-    : new Sequelize({
-        dialect: 'sqlite',
-        storage: env.db.storage === ':memory:' ? ':memory:' : path.resolve(env.db.storage),
-        ...comum,
-      });
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: { rejectUnauthorized: false },
+});
 
-module.exports = sequelize;
+async function query(text, values = []) {
+  return pool.query(text, values);
+}
+
+async function transaction(callback) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await callback(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = { pool, query, transaction };

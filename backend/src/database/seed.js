@@ -4,7 +4,8 @@
  */
 const bcrypt = require('bcryptjs');
 const env = require('../config/env');
-const { sequelize, Usuario, Turma, Aluno, ProfessorTurma, Ocorrencia } = require('../models');
+const { pool, query } = require('../config/database');
+const { camelizeRows } = require('../utils/db');
 const { preparar } = require('./setup');
 const { diasAtrasISO } = require('../utils/datas');
 
@@ -16,27 +17,59 @@ async function semear() {
   await preparar({ force: true });
   const senhaHash = await bcrypt.hash(SENHA, 10);
 
-  const mkUsuario = (nome, matricula, perfil) => Usuario.create({ nome, matricula, perfil, email: email(matricula), senhaHash });
+  const mkUsuario = async (nome, matricula, perfil) => {
+    const result = await query(
+      `INSERT INTO usuarios (nome, matricula, perfil, email, senha_hash)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (matricula) DO UPDATE SET nome = EXCLUDED.nome, perfil = EXCLUDED.perfil,
+         email = EXCLUDED.email, senha_hash = EXCLUDED.senha_hash
+       RETURNING *`,
+      [nome, matricula, perfil, email(matricula), senhaHash],
+    );
+    return camelizeRows(result.rows)[0];
+  };
+  const mkTurma = async (nome, ano, turno) => {
+    const result = await query(
+      `INSERT INTO turmas (nome, ano, turno)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (nome) DO UPDATE SET ano = EXCLUDED.ano, turno = EXCLUDED.turno
+       RETURNING *`,
+      [nome, ano, turno],
+    );
+    return camelizeRows(result.rows)[0];
+  };
+  const mkAluno = async (nome, matricula, turmaId, usuarioId) => {
+    const result = await query(
+      `INSERT INTO alunos (nome, matricula, turma_id, usuario_id)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (matricula) DO UPDATE SET nome = EXCLUDED.nome, turma_id = EXCLUDED.turma_id,
+         usuario_id = EXCLUDED.usuario_id
+       RETURNING *`,
+      [nome, matricula, turmaId, usuarioId],
+    );
+    return camelizeRows(result.rows)[0];
+  };
+
   const coord = await mkUsuario('Verônica Lima', '2026000001', 'coordenador');
   const marcos = await mkUsuario('Prof. Marcos Andrade', '2026000002', 'professor');
   const helena = await mkUsuario('Profa. Helena Souza', '2026000003', 'professor');
   await mkUsuario('Renata Duarte (Secretaria)', '2026000004', 'secretaria');
 
-  // Turmas: A e B de manhã, C à tarde
   const defs = [[6, 'ABC'], [7, 'ABC'], [8, 'AB'], [9, 'ABC']];
   const turmas = {};
   for (const [ano, letras] of defs) {
-    for (const l of letras) {
-      const nome = `${ano}º ${l}`;
-      turmas[nome] = await Turma.create({ nome, ano, turno: l === 'C' ? 'tarde' : 'manha' });
+    for (const letra of letras) {
+      const nome = `${ano}º ${letra}`;
+      turmas[nome] = await mkTurma(nome, ano, letra === 'C' ? 'tarde' : 'manha');
     }
   }
 
-  await ProfessorTurma.bulkCreate([
-    { professorId: marcos.id, turmaId: turmas['8º A'].id },
-    { professorId: marcos.id, turmaId: turmas['9º B'].id },
-    { professorId: helena.id, turmaId: turmas['7º C'].id },
-  ]);
+  await query(
+    `INSERT INTO professores_turmas (professor_id, turma_id) VALUES
+      ($1, $2), ($1, $3), ($4, $5)
+     ON CONFLICT DO NOTHING`,
+    [marcos.id, turmas['8º A'].id, turmas['9º B'].id, helena.id, turmas['7º C'].id],
+  );
 
   const alunosPorTurma = {
     '8º A': ['Ana Clara Silva', 'Bruno Alves Lima', 'Daniela Rocha Torres', 'Eduardo Pires Santos', 'Fernanda Lopes Dias', 'Lucas Gabriel Oliveira', 'Mateus Costa Ribeiro'],
@@ -48,7 +81,6 @@ async function semear() {
     '7º A': ['Davi Lucas Cavalcante', 'Elisa Rangel Moraes'],
     '9º C': ['Felipe Santana Moura', 'Giovana Leite Campos'],
   };
-
   const alunos = {};
   let seq = 0;
   const matriculaDe = (turma, i) => {
@@ -59,24 +91,27 @@ async function semear() {
   for (const [turma, nomes] of Object.entries(alunosPorTurma)) {
     for (const [i, nome] of nomes.entries()) {
       const matricula = matriculaDe(turma, i);
-      const u = await mkUsuario(nome, matricula, 'aluno');
-      alunos[nome] = await Aluno.create({ nome, matricula, turmaId: turmas[turma].id, usuarioId: u.id });
+      const usuario = await mkUsuario(nome, matricula, 'aluno');
+      alunos[nome] = await mkAluno(nome, matricula, turmas[turma].id, usuario.id);
     }
   }
 
   const autorDa = (turma) => (['8º A', '9º B'].includes(turma) ? marcos : turma === '7º C' ? helena : coord);
   const oc = async (aluno, turma, dias, tipo, gravidade, descricao, extra = {}) => {
-    const o = await Ocorrencia.create({
-      alunoId: alunos[aluno].id, turmaId: turmas[turma].id, tipo, gravidade, descricao,
-      dataOcorrencia: diasAtrasISO(dias), criadoPor: autorDa(turma).id,
-    });
+    const result = await query(
+      `INSERT INTO ocorrencias
+        (aluno_id, turma_id, tipo, gravidade, descricao, data_ocorrencia, criado_por)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [alunos[aluno].id, turmas[turma].id, tipo, gravidade, descricao, diasAtrasISO(dias), autorDa(turma).id],
+    );
     if (extra.arquivar) {
-      o.arquivada = true; o.motivoArquivamento = extra.arquivar; o.arquivadoPor = coord.id; o.arquivadoEm = new Date();
-      await o.save();
+      await query(
+        'UPDATE ocorrencias SET arquivada = TRUE, motivo_arquivamento = $1, arquivado_por = $2, arquivado_em = NOW() WHERE id = $3',
+        [extra.arquivar, coord.id, result.rows[0].id],
+      );
     }
   };
 
-  // Eduardo (8º A) — caso "em atenção": 2 graves + 3 outras ativas
   await oc('Eduardo Pires Santos', '8º A', 2, 'indisciplina', 'grave', 'Desrespeitou o professor durante a aula de Matemática.');
   await oc('Eduardo Pires Santos', '8º A', 5, 'indisciplina', 'grave', 'Discussão acalorada com colega, com ameaça verbal.');
   await oc('Eduardo Pires Santos', '8º A', 9, 'indisciplina', 'media', 'Discussão com colega no recreio.');
@@ -125,5 +160,5 @@ async function semear() {
 module.exports = { semear };
 
 if (require.main === module) {
-  semear().then(() => sequelize.close()).catch((e) => { console.error('✖', e); process.exit(1); });
+  semear().then(() => pool.end()).catch((error) => { console.error('✖', error); process.exit(1); });
 }

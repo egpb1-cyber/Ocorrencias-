@@ -1,25 +1,36 @@
 const crypto = require('crypto');
-const { Op } = require('sequelize');
-const { Conversa, Mensagem, Usuario } = require('../models');
+const { query, transaction } = require('../config/database');
+const { camelizeRows } = require('../utils/db');
 const ErroApp = require('../utils/ErroApp');
 
 const hash = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const msg = (m) => ({ id: m.id, autor: m.autor, autorNome: m.autorNome, texto: m.texto, em: m.createdAt });
 
-/** Aluno (ou visitante) abre uma conversa sem login; recebe uma chave para continuar nela. */
 async function abrirConversa({ nome, matricula, mensagem }) {
   const chave = crypto.randomBytes(24).toString('hex');
-  const conversa = await Conversa.create({ nome, matricula: matricula || null, chaveHash: hash(chave) });
-  await Mensagem.create({ conversaId: conversa.id, autor: 'aluno', autorNome: nome, texto: mensagem });
-  return { conversaId: conversa.id, chave };
+  const conversa = await transaction(async (client) => {
+    const created = await client.query(
+      'INSERT INTO conversas (nome, matricula, chave_hash) VALUES ($1, $2, $3) RETURNING id',
+      [nome, matricula || null, hash(chave)],
+    );
+    const id = created.rows[0].id;
+    await client.query(
+      "INSERT INTO mensagens (conversa_id, autor, autor_nome, texto) VALUES ($1, 'aluno', $2, $3)",
+      [id, nome, mensagem],
+    );
+    return id;
+  });
+  return { conversaId: conversa, chave };
 }
 
-/** Resolve quem está falando: secretaria/coordenador (JWT) ou o aluno dono da conversa (chave). */
 async function autorizar({ usuario, chave }, conversaId) {
-  const conversa = await Conversa.findByPk(conversaId);
+  const result = await query('SELECT * FROM conversas WHERE id = $1', [conversaId]);
+  const conversa = camelizeRows(result.rows)[0];
   if (!conversa) throw new ErroApp(404, 'NAO_ENCONTRADO', 'Conversa não encontrada.');
   if (usuario && ['secretaria', 'coordenador'].includes(usuario.perfil)) {
-    const u = await Usuario.findByPk(usuario.id);
+    const userResult = await query('SELECT nome FROM usuarios WHERE id = $1', [usuario.id]);
+    const u = camelizeRows(userResult.rows)[0];
+    if (!u) throw new ErroApp(401, 'NAO_AUTENTICADO', 'Sessão inválida ou expirada.');
     return { conversa, papel: 'secretaria', nome: u.nome };
   }
   if (chave && hash(chave) === conversa.chaveHash) return { conversa, papel: 'aluno', nome: conversa.nome };
@@ -28,36 +39,51 @@ async function autorizar({ usuario, chave }, conversaId) {
 
 async function listarMensagens(ctx, conversaId, depois) {
   const { conversa } = await autorizar(ctx, conversaId);
-  const where = { conversaId };
-  if (depois) where.createdAt = { [Op.gt]: new Date(depois) };
-  const mensagens = await Mensagem.findAll({ where, order: [['createdAt', 'ASC']] });
-  return { status: conversa.status, mensagens: mensagens.map(msg) };
+  const values = [conversaId];
+  const condition = depois ? ' AND created_at > $2' : '';
+  if (depois) values.push(new Date(depois));
+  const result = await query(
+    `SELECT * FROM mensagens WHERE conversa_id = $1${condition} ORDER BY created_at ASC`,
+    values,
+  );
+  return { status: conversa.status, mensagens: camelizeRows(result.rows).map(msg) };
 }
 
 async function enviarMensagem(ctx, conversaId, texto) {
   const { conversa, papel, nome } = await autorizar(ctx, conversaId);
   if (conversa.status === 'encerrada') throw new ErroApp(409, 'CONFLITO', 'Esta conversa foi encerrada.');
-  const m = await Mensagem.create({ conversaId, autor: papel, autorNome: nome, texto });
-  conversa.changed('updatedAt', true);
-  await conversa.save();
-  return msg(m);
+  const result = await query(
+    'INSERT INTO mensagens (conversa_id, autor, autor_nome, texto) VALUES ($1, $2, $3, $4) RETURNING *',
+    [conversaId, papel, nome, texto],
+  );
+  await query('UPDATE conversas SET updated_at = NOW() WHERE id = $1', [conversaId]);
+  return msg(camelizeRows(result.rows)[0]);
 }
 
 async function listarConversas() {
-  const conversas = await Conversa.findAll({ order: [['updatedAt', 'DESC']], limit: 100 });
-  const ultimas = await Promise.all(conversas.map((c) => Mensagem.findOne({ where: { conversaId: c.id }, order: [['createdAt', 'DESC']] })));
-  return conversas.map((c, i) => ({
+  const result = await query(
+    `SELECT c.*, m.texto AS ultima_texto, m.autor AS ultima_autor, m.created_at AS ultima_em
+     FROM conversas c
+     LEFT JOIN LATERAL (
+       SELECT texto, autor, created_at FROM mensagens
+       WHERE conversa_id = c.id ORDER BY created_at DESC LIMIT 1
+     ) m ON TRUE
+     ORDER BY c.updated_at DESC LIMIT 100`,
+  );
+  return camelizeRows(result.rows).map((c) => ({
     id: c.id, nome: c.nome, matricula: c.matricula, status: c.status, atualizadaEm: c.updatedAt,
-    ultimaMensagem: ultimas[i] ? { texto: ultimas[i].texto, autor: ultimas[i].autor, em: ultimas[i].createdAt } : null,
-    aguardandoResposta: !!ultimas[i] && ultimas[i].autor === 'aluno' && c.status === 'aberta',
+    ultimaMensagem: c.ultimaTexto ? { texto: c.ultimaTexto, autor: c.ultimaAutor, em: c.ultimaEm } : null,
+    aguardandoResposta: c.ultimaAutor === 'aluno' && c.status === 'aberta',
   }));
 }
 
 async function encerrar(conversaId) {
-  const c = await Conversa.findByPk(conversaId);
+  const result = await query(
+    "UPDATE conversas SET status = 'encerrada', updated_at = NOW() WHERE id = $1 RETURNING id, status",
+    [conversaId],
+  );
+  const c = camelizeRows(result.rows)[0];
   if (!c) throw new ErroApp(404, 'NAO_ENCONTRADO', 'Conversa não encontrada.');
-  c.status = 'encerrada';
-  await c.save();
   return { id: c.id, status: c.status };
 }
 
