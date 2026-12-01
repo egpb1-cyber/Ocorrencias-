@@ -1,4 +1,5 @@
 const h = require('./helpers');
+const { seed } = require('../src/seed');
 
 let coord; let marcos; let helena; let aluna; let secretaria;
 
@@ -268,5 +269,32 @@ describe('Fale com a secretaria (chat)', () => {
 
     expect((await h.api().post(`/api/secretaria/conversas/${conversaId}/encerramento`).set(h.auth(secretaria))).status).toBe(200);
     expect((await h.api().post(base).set('X-Chat-Key', chave).send({ texto: 'mais uma' })).status).toBe(409);
+  });
+});
+
+describe('Seed de teste', () => {
+  it('cria o administrador e exemplos sem duplicar em execuções repetidas', async () => {
+    await seed();
+    await seed();
+
+    const admin = await h.query(
+      'SELECT COUNT(*)::INTEGER AS total FROM usuarios WHERE matricula = $1 AND email = $1',
+      ['admin@teste.com'],
+    );
+    const turmas = await h.query(
+      `SELECT COUNT(*)::INTEGER AS total FROM turmas
+       WHERE nome = ANY($1::varchar[])`,
+      [['7º A', '8º A', '9º A']],
+    );
+    const alunos = await h.query(
+      `SELECT COUNT(*)::INTEGER AS total FROM alunos
+       WHERE matricula = ANY($1::varchar[])`,
+      [['SEEDALUNO01', 'SEEDALUNO02', 'SEEDALUNO03']],
+    );
+
+    expect(admin.rows[0].total).toBe(1);
+    expect(turmas.rows[0].total).toBe(3);
+    expect(alunos.rows[0].total).toBe(3);
+    expect(await h.loginComo('admin@teste.com', 'AdminTeste2026!')).toBeTruthy();
   });
 });

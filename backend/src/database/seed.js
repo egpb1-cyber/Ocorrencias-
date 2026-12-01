@@ -152,7 +152,7 @@ async function semear() {
   await oc('Felipe Santana Moura', '9º C', 17, 'indisciplina', 'leve', 'Conversa durante a explicação.');
 
   console.log('✔ Dados de desenvolvimento criados.');
-  console.log('  Coordenadora: 2026000001 | Prof. Marcos: 2026000002 | Profa. Helena: 2026000003');
+  console.log('  Coordenadora: n | Prof. Marcos: 2026000002 | Profa. Helena: 2026000003');
   console.log('  Secretaria:   2026000004 | Aluno (8º A): 2026010101 … 2026010107');
   console.log(`  Senha de todos: ${SENHA}`);
 }
