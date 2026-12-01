@@ -1,6 +1,7 @@
 import axios from 'axios';
 
-const baseURL = import.meta.env.VITE_API_URL ?? 'http://localhost:3333/api';
+const apiOrigin = (import.meta.env.VITE_API_URL || 'http://localhost:3333/api').replace(/\/+$/, '');
+const baseURL = /\/api$/i.test(apiOrigin) ? apiOrigin : `${apiOrigin}/api`;
 const api = axios.create({ baseURL });
 
 // Cliente sem token nem redirecionamento: usado no chat público "Fale com a secretaria".
